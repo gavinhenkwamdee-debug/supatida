@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getEnabledCustomRings } from "@/lib/customRings";
 import { getSetting } from "@/lib/settings";
 import { DEFAULT_CUSTOM_RINGS_BANNER, type CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
+import { DEFAULT_CUSTOM_RINGS_PRESALE, isPresaleLive, presalePrice, type CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
+import CustomRingsPresalePopup from "./CustomRingsPresalePopup";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -46,10 +48,12 @@ const STEPS = [
 // right page without this component needing a basePath to juggle.
 export default async function CustomRingsLandingPage() {
   const basePath = "/thewishnote";
-  const [rings, banner] = await Promise.all([
+  const [rings, banner, presale] = await Promise.all([
     getEnabledCustomRings(),
     getSetting<CustomRingsBannerConfig>("custom-rings-banner", DEFAULT_CUSTOM_RINGS_BANNER),
+    getSetting<CustomRingsPresaleConfig>("custom-rings-presale", DEFAULT_CUSTOM_RINGS_PRESALE),
   ]);
+  const presaleLive = isPresaleLive(presale);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "var(--ivory)" }}>
@@ -189,7 +193,14 @@ export default async function CustomRingsLandingPage() {
                     </p>
                   )}
                   <div className="flex items-center justify-between mt-auto pt-2" style={{ borderTop: "1px solid var(--border)" }}>
-                    <p className="text-xs font-sans" style={{ color: "var(--gold)" }}>จาก {THB(ring.basePrice)}</p>
+                    {presaleLive ? (
+                      <p className="text-xs font-sans flex items-baseline gap-1.5">
+                        <span style={{ color: "var(--muted)", textDecoration: "line-through" }}>{THB(ring.basePrice)}</span>
+                        <span style={{ color: "#C0392B" }}>จาก {THB(presalePrice(ring.basePrice, presale.percent))}</span>
+                      </p>
+                    ) : (
+                      <p className="text-xs font-sans" style={{ color: "var(--gold)" }}>จาก {THB(ring.basePrice)}</p>
+                    )}
                     <span
                       className="text-[10px] tracking-[0.08em] uppercase font-sans items-center gap-1 transition-transform duration-200 group-hover:translate-x-0.5 hidden sm:flex"
                       style={{ color: "var(--charcoal)" }}
@@ -203,6 +214,16 @@ export default async function CustomRingsLandingPage() {
           </div>
         )}
       </div>
+
+      {presaleLive && (
+        <CustomRingsPresalePopup
+          title={presale.bannerTitle}
+          message={presale.bannerMessage}
+          percent={presale.percent}
+          startsAt={presale.startsAt}
+          endsAt={presale.endsAt}
+        />
+      )}
     </div>
   );
 }

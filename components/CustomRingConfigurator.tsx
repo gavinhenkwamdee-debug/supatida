@@ -13,6 +13,7 @@ import {
 } from "@/lib/gemstoneMeanings";
 import type { GroupKind } from "@/lib/customRings";
 import type { BlessingCeremonyConfig } from "@/lib/blessing-ceremony-config";
+import { presalePrice } from "@/lib/custom-rings-presale-config";
 
 // Only shapes with real photography uploaded (DIAMOND_SHAPE_IMAGES) can be offered.
 const DIAMOND_SHAPE_OPTIONS = Object.keys(DIAMOND_SHAPE_IMAGES);
@@ -290,9 +291,14 @@ function GroupSection({
 export default function CustomRingConfigurator({
   ring,
   blessingConfig,
+  presalePercent = null,
 }: {
   ring: CustomRingDetail;
   blessingConfig?: BlessingCeremonyConfig;
+  // Resolved server-side (isPresaleLive() already checked) — null means no
+  // presale running right now, so this component never needs the full
+  // config or to re-check dates itself.
+  presalePercent?: number | null;
 }) {
   const [selections, setSelections] = useState<Record<number, number | undefined>>(() => {
     const initial: Record<number, number | undefined> = {};
@@ -517,6 +523,11 @@ export default function CustomRingConfigurator({
   const totalPrice =
     ring.basePrice + selectedChoices.reduce((sum, c) => sum + c.priceDelta, 0) + sizeSurcharge + engravingFee;
 
+  // Pre-sale discounts the whole configured total (base + every
+  // customization), not just ring.basePrice — "5% off this ring, however
+  // you build it" is the simplest promise to make good on.
+  const displayPrice = presalePercent !== null ? presalePrice(totalPrice, presalePercent) : totalPrice;
+
   // A choice can replace the whole ring photo (e.g. a different base ring
   // design) instead of just layering a gem on top — last selected group
   // with an override wins.
@@ -622,7 +633,15 @@ export default function CustomRingConfigurator({
             <h2 className="text-xl tracking-wide" style={{ color: "var(--charcoal)" }}>{ring.name}</h2>
           </div>
           <div className="mb-4">
-            <p className="text-lg font-sans font-light" style={{ color: "var(--gold)" }}>{THB(totalPrice)}</p>
+            {presalePercent !== null ? (
+              <p className="flex items-baseline gap-2">
+                <span className="text-sm font-sans" style={{ color: "var(--muted)", textDecoration: "line-through" }}>{THB(totalPrice)}</span>
+                <span className="text-lg font-sans font-light" style={{ color: "#C0392B" }}>{THB(displayPrice)}</span>
+                <span className="text-xs font-sans" style={{ color: "#C0392B" }}>พรีเซล -{presalePercent}%</span>
+              </p>
+            ) : (
+              <p className="text-lg font-sans font-light" style={{ color: "var(--gold)" }}>{THB(totalPrice)}</p>
+            )}
             {sizeSurcharge > 0 && (
               <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>
                 (รวมค่าทองตามไซส์ +{THB(sizeSurcharge)})
@@ -891,7 +910,14 @@ export default function CustomRingConfigurator({
               <h3 className="text-base tracking-wide mb-1 text-center" style={{ color: "var(--charcoal)" }}>
                 {ring.name}
               </h3>
-              <p className="text-lg font-sans font-light mb-4" style={{ color: "var(--gold)" }}>{THB(totalPrice)}</p>
+              {presalePercent !== null ? (
+                <p className="flex items-baseline justify-center gap-2 mb-4">
+                  <span className="text-sm font-sans" style={{ color: "var(--muted)", textDecoration: "line-through" }}>{THB(totalPrice)}</span>
+                  <span className="text-lg font-sans font-light" style={{ color: "#C0392B" }}>{THB(displayPrice)}</span>
+                </p>
+              ) : (
+                <p className="text-lg font-sans font-light mb-4" style={{ color: "var(--gold)" }}>{THB(totalPrice)}</p>
+              )}
 
               {summaryRows.length > 0 && (
                 <div className="w-full mb-4">
