@@ -333,3 +333,28 @@ pattern as `campaign-1111`.
   total page views + a top-10 most-clicked-product ranking.
   `StylingLookbookClient.tsx` fires `page_view` once per mount (skipped for
   admin preview) and `product_click` when a tagged item's link is clicked.
+
+## About Us (`/about/owner`, `/about/concept`, `/about/location`, admin at `/admin/about`)
+
+Three separate routes (not one page with client-side tabs), content for each
+in `site_settings` key `about` (`lib/about-config.ts`). `enabled` only hides
+the nav dropdown — the three pages stay reachable by direct URL either way,
+so the admin can preview one mid-edit without flipping it on for customers.
+
+- **Its own traffic stats** (`lib/about-tracking.ts`, table `about_events`,
+  one row per view with a `page` column — no `kind` column needed since
+  there's only one event type here, unlike the campaign-1111/styling-lookbook
+  trackers which also log product clicks) — same reasoning as those two:
+  a separate stream from the site-wide `products.views` counters, since the
+  question here is "is anyone visiting About Us at all" and, with three
+  sub-pages, which one. Public write via `POST /api/about/track`
+  (`{page: "owner"|"concept"|"location"}`), admin-only read via
+  `GET /api/admin/about/stats`, shown on `/admin/about` as total views + a
+  per-page breakdown (only 3 pages, so no top-N capping needed like the
+  other two trackers' product rankings). `AboutNav.tsx` (shared by all
+  three pages, one `active` prop apiece) fires the tracking call itself on
+  mount — since each tab is its own route rather than a client-side switch,
+  remounting `AboutNav` on navigation is exactly one fire per page view.
+  Skipped for an admin (`isAdminToken` checked server-side in each page,
+  passed down as `skipTracking`) so their own edit-checking doesn't inflate
+  the number they're about to read.

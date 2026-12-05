@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ABOUT_PAGES, DEFAULT_ABOUT, type AboutConfig, type AboutPageSlug, type AboutSection } from "@/lib/about-config";
+import type { AboutStats } from "@/lib/about-tracking";
 
 async function compressImage(file: File): Promise<File> {
   return new Promise((resolve) => {
@@ -89,11 +90,16 @@ export default function AboutAdmin() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<AboutPageSlug>("owner");
+  const [stats, setStats] = useState<AboutStats | null>(null);
 
   useEffect(() => {
     fetch("/api/settings/about")
       .then((r) => r.json())
       .then((d) => { setConfig(d); setLoading(false); });
+    fetch("/api/admin/about/stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: AboutStats | null) => setStats(d))
+      .catch(() => {});
   }, []);
 
   async function save(next?: AboutConfig) {
@@ -152,6 +158,36 @@ export default function AboutAdmin() {
         <a href="/admin" className="text-xs tracking-widest uppercase underline font-sans" style={{ color: "var(--muted)" }}>
           ← Back
         </a>
+      </div>
+
+      {/* Traffic stats — scoped to just /about/*, separate from the
+          site-wide view/click counters in the main product list. */}
+      <div className="bg-white p-6 mb-6" style={{ border: "1px solid var(--border)" }}>
+        <h2 className="text-sm tracking-wide mb-3" style={{ color: "var(--charcoal)" }}>สถิติการเข้าชม About Us</h2>
+        {!stats ? (
+          <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>กำลังโหลด…</p>
+        ) : stats.totalViews === 0 ? (
+          <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>ยังไม่มีคนเข้าชมหน้านี้</p>
+        ) : (
+          <>
+            <p className="text-xs font-sans mb-3" style={{ color: "var(--muted)" }}>
+              คนเข้ามาดูหน้านี้ทั้งหมด{" "}
+              <span className="text-base font-bold" style={{ color: "var(--charcoal)" }}>{stats.totalViews.toLocaleString()}</span>{" "}
+              ครั้ง
+            </p>
+            <div className="space-y-1.5">
+              {stats.byPage.map((s) => {
+                const label = ABOUT_PAGES.find((p) => p.slug === s.page)?.label ?? s.page;
+                return (
+                  <div key={s.page} className="flex items-center justify-between p-1.5" style={{ border: "1px solid var(--border)" }}>
+                    <span className="text-xs font-sans" style={{ color: "var(--charcoal)" }}>{label}</span>
+                    <span className="text-xs font-sans flex-shrink-0" style={{ color: "var(--muted)" }}>{s.views.toLocaleString()} ครั้ง</span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Show/hide toggle */}

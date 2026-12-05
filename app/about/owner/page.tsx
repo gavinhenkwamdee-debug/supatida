@@ -1,14 +1,18 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import Image from "next/image";
 import AboutNav from "@/components/AboutNav";
 import { getSetting } from "@/lib/settings";
 import { DEFAULT_ABOUT, type AboutConfig } from "@/lib/about-config";
+import { ADMIN_TOKEN_COOKIE, isAdminToken } from "@/lib/admin-auth";
 
 export const metadata = { title: "Get to Know the Owner" };
 
 export default async function AboutOwnerPage() {
   const about = await getSetting<AboutConfig>("about", DEFAULT_ABOUT);
   const section = about.owner;
+  const cookieStore = await cookies();
+  const isAdmin = isAdminToken(cookieStore.get(ADMIN_TOKEN_COOKIE)?.value);
 
   return (
     <div className="min-h-screen px-4 py-12" style={{ backgroundColor: "var(--ivory)" }}>
@@ -19,7 +23,7 @@ export default async function AboutOwnerPage() {
           </Link>
         </div>
 
-        <AboutNav active="owner" />
+        <AboutNav active="owner" skipTracking={isAdmin} />
 
         <div className="bg-white p-8" style={{ border: "1px solid var(--border)" }}>
           <h2 className="text-lg tracking-wide mb-4" style={{ color: "var(--charcoal)" }}>{section.title}</h2>
