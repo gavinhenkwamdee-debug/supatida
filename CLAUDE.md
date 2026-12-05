@@ -176,7 +176,28 @@ Hero banner config lives in `site_settings` key `custom-rings-banner`
   officiant's name was only added here after the admin confirmed they'd
   cleared that with them, since naming them is a lineage/reputation
   matter, not just copy.
-
+- **Pre-sale discount** (`lib/custom-rings-presale-config.ts`, `site_settings`
+  key `custom-rings-presale`) — a short, date-bounded % off every custom
+  ring, separate from the 11.11 campaign (that covers the regular product
+  catalog) and from the blessing ceremony (that's free; this has a price).
+  `isPresaleLive(config)` is `enabled` AND the current time is within
+  `[startsAt, endsAt]` — same auto-expiring shape as 11.11's
+  `isCampaignLive()`, computed fresh on every request, so it starts and
+  ends on its own with no action needed at either edge. The discount
+  applies to the customer's **whole configured total** (base price + every
+  customization — `presalePrice(totalPrice, percent)` in
+  `CustomRingConfigurator.tsx`), not just `ring.basePrice`, so "X% off"
+  holds however the ring is built; `presalePrice()` reuses
+  `campaignPrice()`'s round-up-to-next-100-baht math from
+  `lib/campaign-1111-config.ts` rather than duplicating it. Shown as a
+  struck-through original + discounted price in three places: each ring
+  card on `/thewishnote` (`CustomRingsLandingPage.tsx`), the configurator's
+  running total, and the order-summary popup. `CustomRingsPresalePopup.tsx`
+  is a dismissible modal (not a sticky strip, unlike the 11.11→/styling
+  CTA) shown once per browser session (`sessionStorage`) on `/thewishnote`
+  while the presale is live — admin edits its title/message and the
+  percent/dates from the same `CustomRingsPresaleAdmin` panel in
+  `CustomRingsAdmin.tsx`.
 ## 11.11 campaign (`/1111`, admin at `/admin/campaign-1111`)
 
 Config lives in `site_settings` key `campaign-1111` (no table/column, so no

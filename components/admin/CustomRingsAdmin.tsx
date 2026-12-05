@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { CustomRing, CustomRingDetail } from "@/lib/customRings";
 import type { CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
 import type { BlessingCeremonyConfig } from "@/lib/blessing-ceremony-config";
+import type { CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -210,6 +211,141 @@ function BlessingCeremonyAdmin() {
   );
 }
 
+// <input type="datetime-local"> wants/returns local wall-clock time with no
+// timezone — Date's getters/setters already work in the browser's local
+// timezone, so round-tripping through them is all that's needed. Same
+// helper as Campaign1111Admin.tsx's endsAt field.
+function toDatetimeLocal(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// A short, date-bounded discount on every custom ring — separate from the
+// 11.11 campaign (that one covers the regular product catalog) and from the
+// blessing ceremony (that's free, this has a price). "Live" is computed
+// from enabled + the two dates (isPresaleLive in
+// lib/custom-rings-presale-config.ts), not a simple on/off, so it starts
+// and ends on its own with no action needed at either edge — same pattern
+// as the 11.11 campaign's auto-expiring endsAt.
+function CustomRingsPresaleAdmin() {
+  const [config, setConfig] = useState<CustomRingsPresaleConfig | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/settings/custom-rings-presale")
+      .then((r) => r.json())
+      .then((d: CustomRingsPresaleConfig) => setConfig(d));
+  }, []);
+
+  async function save(next: CustomRingsPresaleConfig) {
+    setConfig(next);
+    setSaving(true);
+    try {
+      await fetch("/api/settings/custom-rings-presale", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!config) return null;
+
+  return (
+    <div className="bg-white p-6 mb-6" style={{ border: "1px solid var(--border)" }}>
+      <div className="flex items-center justify-between mb-1">
+        <h2 className="text-sm tracking-wide" style={{ color: "var(--charcoal)" }}>พรีเซล Custom Ring</h2>
+        <button
+          type="button"
+          onClick={() => save({ ...config, enabled: !config.enabled })}
+          className="relative w-14 h-7 rounded-full transition-colors duration-200 flex-shrink-0"
+          style={{ backgroundColor: config.enabled ? "#C0392B" : "#D1D5DB" }}
+          aria-pressed={config.enabled}
+        >
+          <span
+            className="absolute top-1 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200"
+            style={{ left: config.enabled ? "30px" : "4px" }}
+          />
+        </button>
+      </div>
+      <p className="text-xs font-sans mb-4" style={{ color: "var(--muted)" }}>
+        ลดราคาแหวนคัสตอมทุกแบบตามช่วงวันที่กำหนด (คิดจากราคารวมที่ลูกค้าปรับแต่งแล้ว) — เริ่มและจบเองอัตโนมัติตามวันที่ ไม่ต้องมาปิดเอง
+      </p>
+
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div>
+          <label className="text-xs font-sans block mb-1" style={{ color: "var(--muted)" }}>ลด (%)</label>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={config.percent}
+            onChange={(e) => setConfig({ ...config, percent: Number(e.target.value) })}
+            onBlur={() => save(config)}
+            className="w-full px-3 py-2 text-sm font-sans outline-none"
+            style={{ border: "1px solid var(--border)", color: "var(--charcoal)" }}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div>
+          <label className="text-xs font-sans block mb-1" style={{ color: "var(--muted)" }}>เริ่มวันที่</label>
+          <input
+            type="datetime-local"
+            value={toDatetimeLocal(config.startsAt)}
+            onChange={(e) => {
+              if (!e.target.value) { save({ ...config, startsAt: "" }); return; }
+              const d = new Date(e.target.value);
+              if (!Number.isNaN(d.getTime())) save({ ...config, startsAt: d.toISOString() });
+            }}
+            className="w-full px-3 py-2 text-sm font-sans outline-none"
+            style={{ border: "1px solid var(--border)", color: "var(--charcoal)" }}
+          />
+        </div>
+        <div>
+          <label className="text-xs font-sans block mb-1" style={{ color: "var(--muted)" }}>ถึงวันที่</label>
+          <input
+            type="datetime-local"
+            value={toDatetimeLocal(config.endsAt)}
+            onChange={(e) => {
+              if (!e.target.value) { save({ ...config, endsAt: "" }); return; }
+              const d = new Date(e.target.value);
+              if (!Number.isNaN(d.getTime())) save({ ...config, endsAt: d.toISOString() });
+            }}
+            className="w-full px-3 py-2 text-sm font-sans outline-none"
+            style={{ border: "1px solid var(--border)", color: "var(--charcoal)" }}
+          />
+        </div>
+      </div>
+
+      <label className="text-xs font-sans block mb-1" style={{ color: "var(--muted)" }}>หัวข้อ Popup</label>
+      <input
+        value={config.bannerTitle}
+        onChange={(e) => setConfig({ ...config, bannerTitle: e.target.value })}
+        onBlur={() => save(config)}
+        className="w-full px-3 py-2 text-sm font-sans outline-none mb-3"
+        style={{ border: "1px solid var(--border)", color: "var(--charcoal)" }}
+      />
+      <label className="text-xs font-sans block mb-1" style={{ color: "var(--muted)" }}>ข้อความ Popup</label>
+      <textarea
+        value={config.bannerMessage}
+        onChange={(e) => setConfig({ ...config, bannerMessage: e.target.value })}
+        onBlur={() => save(config)}
+        rows={2}
+        className="w-full px-3 py-2 text-sm font-sans outline-none resize-none"
+        style={{ border: "1px solid var(--border)", color: "var(--charcoal)" }}
+      />
+      {saving && <p className="text-xs font-sans mt-1" style={{ color: "var(--muted)" }}>กำลังบันทึก…</p>}
+    </div>
+  );
+}
+
 export default function CustomRingsAdmin() {
   const router = useRouter();
   const [rings, setRings] = useState<CustomRing[]>([]);
@@ -291,6 +427,7 @@ export default function CustomRingsAdmin() {
       </div>
 
       <CustomRingsBannerAdmin />
+      <CustomRingsPresaleAdmin />
       <BlessingCeremonyAdmin />
 
       {rings.length === 0 ? (
