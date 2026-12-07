@@ -110,7 +110,9 @@ groups — YOUR WISH / STRENGTH / BALANCE).
   titled "ภาพถ่ายจริง" — not behind a click-to-open panel. A right-edge
   slide-out tab was tried first; switched to inline since the photos are
   useful context a customer should see without an extra tap, not an
-  optional extra to tuck away.
+  optional extra to tuck away. Each thumbnail opens a fullscreen lightbox
+  (`realPhotoIndex` state) with prev/next arrows and Esc/arrow-key
+  navigation when there's more than one photo.
 - **Engraving (`text_input` groups) has a flat, global fee — not an
   admin-set `priceDelta`.** A `text_input` group's `choices` array is
   always empty (nothing to pick, so nowhere in the admin UI to set a

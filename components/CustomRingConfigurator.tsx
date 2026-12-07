@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { DIAMOND_SHAPE_LABELS } from "@/lib/ringShapes";
 import type { CustomRingChoice, CustomRingDetail, CustomRingGroup, StoneKind } from "@/lib/customRings";
@@ -356,6 +356,7 @@ export default function CustomRingConfigurator({
   const [blessingDob, setBlessingDob] = useState("");
   const [blessingBirthTime, setBlessingBirthTime] = useState("");
   const [blessingError, setBlessingError] = useState("");
+  const [realPhotoIndex, setRealPhotoIndex] = useState<number | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   const groups = ring.groups;
@@ -604,6 +605,19 @@ export default function CustomRingConfigurator({
     setSummaryOpen(true);
   }
 
+  // Esc closes the lightbox; left/right browse between real photos without
+  // needing to close and reopen it.
+  useEffect(() => {
+    if (realPhotoIndex === null) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setRealPhotoIndex(null);
+      else if (e.key === "ArrowRight") setRealPhotoIndex((i) => (i === null ? i : (i + 1) % ring.realPhotos.length));
+      else if (e.key === "ArrowLeft") setRealPhotoIndex((i) => (i === null ? i : (i - 1 + ring.realPhotos.length) % ring.realPhotos.length));
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [realPhotoIndex, ring.realPhotos.length]);
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: "var(--ivory)" }}>
       {diamondShapePreloadUrls.length > 0 && (
@@ -850,16 +864,87 @@ export default function CustomRingConfigurator({
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {ring.realPhotos.map((url, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <button
                 key={i}
-                src={url}
-                alt={`${ring.name} ภาพถ่ายจริง ${i + 1}`}
-                className="w-full aspect-square object-cover"
+                type="button"
+                onClick={() => setRealPhotoIndex(i)}
+                aria-label={`ขยาย${ring.name} ภาพถ่ายจริง ${i + 1}`}
+                className="block w-full aspect-square overflow-hidden transition-opacity hover:opacity-85"
                 style={{ border: "1px solid var(--border)" }}
-              />
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`${ring.name} ภาพถ่ายจริง ${i + 1}`}
+                  className="w-full h-full object-cover"
+                />
+              </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {realPhotoIndex !== null && (
+        <div
+          onClick={() => setRealPhotoIndex(null)}
+          className="fixed inset-0 flex items-center justify-center p-4"
+          style={{ zIndex: 80, backgroundColor: "rgba(20,20,19,0.85)" }}
+        >
+          <button
+            type="button"
+            onClick={() => setRealPhotoIndex(null)}
+            aria-label="ปิด"
+            className="fixed top-4 right-4 text-2xl leading-none px-2 py-1"
+            style={{ color: "white" }}
+          >
+            ✕
+          </button>
+
+          {ring.realPhotos.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRealPhotoIndex((i) => (i === null ? i : (i - 1 + ring.realPhotos.length) % ring.realPhotos.length));
+                }}
+                aria-label="ภาพก่อนหน้า"
+                className="fixed left-2 sm:left-6 top-1/2 -translate-y-1/2 text-3xl leading-none px-3 py-2"
+                style={{ color: "white" }}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRealPhotoIndex((i) => (i === null ? i : (i + 1) % ring.realPhotos.length));
+                }}
+                aria-label="ภาพถัดไป"
+                className="fixed right-2 sm:right-6 top-1/2 -translate-y-1/2 text-3xl leading-none px-3 py-2"
+                style={{ color: "white" }}
+              >
+                ›
+              </button>
+            </>
+          )}
+
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={ring.realPhotos[realPhotoIndex]}
+            alt={`${ring.name} ภาพถ่ายจริง ${realPhotoIndex + 1}`}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-full object-contain"
+          />
+
+          {ring.realPhotos.length > 1 && (
+            <p
+              className="fixed bottom-4 left-1/2 -translate-x-1/2 text-xs font-sans"
+              style={{ color: "rgba(255,255,255,0.75)" }}
+            >
+              {realPhotoIndex + 1} / {ring.realPhotos.length}
+            </p>
+          )}
         </div>
       )}
 
