@@ -104,6 +104,13 @@ groups — YOUR WISH / STRENGTH / BALANCE).
   photo/gradient PNG, or a `data:image/svg+xml,...` URI generated inline
   (no upload needed) — used for the gradient-sphere color swatches and the
   dashed-circle "None" placeholder.
+- `ring.realPhotos` (admin-uploaded real-world photos of the finished ring,
+  not the base/overlay images used to compose the live preview) render as
+  an inline grid below the configurator on `CustomRingConfigurator.tsx`,
+  titled "ภาพถ่ายจริง" — not behind a click-to-open panel. A right-edge
+  slide-out tab was tried first; switched to inline since the photos are
+  useful context a customer should see without an extra tap, not an
+  optional extra to tuck away.
 - **Engraving (`text_input` groups) has a flat, global fee — not an
   admin-set `priceDelta`.** A `text_input` group's `choices` array is
   always empty (nothing to pick, so nowhere in the admin UI to set a
