@@ -844,11 +844,11 @@ export default function CustomRingConfigurator({
       </div>
 
       {ring.realPhotos.length > 0 && (
-        <div className="max-w-5xl mx-auto px-6 py-10 lg:px-10" style={{ borderTop: "1px solid var(--border)" }}>
+        <div className="px-6 py-10 lg:px-10" style={{ borderTop: "1px solid var(--border)" }}>
           <p className="text-xs tracking-[0.2em] uppercase font-sans mb-4" style={{ color: "var(--charcoal)" }}>
             ภาพถ่ายจริง
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {ring.realPhotos.map((url, i) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
