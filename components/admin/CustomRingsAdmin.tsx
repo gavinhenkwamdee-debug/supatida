@@ -7,7 +7,6 @@ import type { CustomRing, CustomRingDetail } from "@/lib/customRings";
 import type { CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
 import type { BlessingCeremonyConfig } from "@/lib/blessing-ceremony-config";
 import type { CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
-import { CATEGORY_LABEL, MEANINGS_BY_CATEGORY, MEANING_PRICE, type MeaningCategory } from "@/lib/gemstoneMeanings";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -347,75 +346,6 @@ function CustomRingsPresaleAdmin() {
   );
 }
 
-const MEANING_CATEGORIES: MeaningCategory[] = ["wish", "strength", "balance"];
-
-// The shared gem-price list (MEANING_PRICE in lib/gemstoneMeanings.ts) isn't
-// set per ring like an ordinary choice — it's one number per gemstone,
-// applied to the matching meaning-choice position across every ring at
-// once. Shown here read-only (edit the table in code, not this form) with
-// a button that pushes it out everywhere via
-// POST /api/admin/custom-rings/apply-gem-prices.
-function GemPriceTableAdmin() {
-  const [applying, setApplying] = useState(false);
-  const [result, setResult] = useState<{ ringsUpdated: number; choicesUpdated: number; ringsChecked: number } | null>(null);
-  const [error, setError] = useState("");
-
-  async function apply() {
-    if (!confirm("ปรับราคาพลอยตามตารางนี้ให้ทุกแหวนเลยไหม? จะทับค่าที่ตั้งไว้เดิมของตัวเลือกพลอย 6 อันแรกในแต่ละหมวด (WISH/STRENGTH/BALANCE) ทุกแบบแหวน")) return;
-    setApplying(true);
-    setError("");
-    setResult(null);
-    try {
-      const res = await fetch("/api/admin/custom-rings/apply-gem-prices", { method: "POST" });
-      if (!res.ok) throw new Error("ปรับราคาไม่สำเร็จ");
-      setResult(await res.json());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "ปรับราคาไม่สำเร็จ");
-    } finally {
-      setApplying(false);
-    }
-  }
-
-  return (
-    <div className="bg-white p-6 mb-6" style={{ border: "1px solid var(--border)" }}>
-      <h2 className="text-sm tracking-wide mb-1" style={{ color: "var(--charcoal)" }}>ราคาพลอยตามความหมาย</h2>
-      <p className="text-xs font-sans mb-4" style={{ color: "var(--muted)" }}>
-        ราคาต่อพลอย 1 ชนิด ใช้ร่วมกันทุกแบบแหวน (ไม่ใช่ตั้งแยกรายแหวน) — กดปุ่มด้านล่างเพื่อปรับราคาที่ตั้งไว้ในทุกแหวนให้ตรงกับตารางนี้
-      </p>
-      <div className="space-y-4 mb-4">
-        {MEANING_CATEGORIES.map((cat) => (
-          <div key={cat}>
-            <p className="text-xs tracking-widest uppercase font-sans mb-1.5" style={{ color: "var(--gold)" }}>{CATEGORY_LABEL[cat]}</p>
-            <div className="space-y-1">
-              {MEANINGS_BY_CATEGORY[cat].map((m) => (
-                <div key={m.key} className="flex items-center justify-between py-1 text-xs font-sans" style={{ borderBottom: "1px solid var(--border)" }}>
-                  <span style={{ color: "var(--charcoal)" }}>{m.gemstone} <span style={{ color: "var(--muted)" }}>· {m.labelTh}</span></span>
-                  <span style={{ color: "var(--charcoal)" }}>{THB(MEANING_PRICE[m.key] ?? 0)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={apply}
-        disabled={applying}
-        className="px-5 py-2.5 text-xs tracking-widest uppercase font-sans transition-opacity hover:opacity-80 disabled:opacity-50"
-        style={{ backgroundColor: "var(--charcoal)", color: "var(--gold-light)" }}
-      >
-        {applying ? "กำลังปรับราคา…" : "ปรับราคาให้ทุกแหวนตามตารางนี้"}
-      </button>
-      {error && <p className="text-xs font-sans mt-2" style={{ color: "#C0392B" }}>{error}</p>}
-      {result && (
-        <p className="text-xs font-sans mt-2" style={{ color: "#2E7D32" }}>
-          ✓ ปรับราคาแล้ว {result.choicesUpdated} ตัวเลือก ใน {result.ringsUpdated} แบบแหวน (เช็กทั้งหมด {result.ringsChecked} แบบ)
-        </p>
-      )}
-    </div>
-  );
-}
-
 export default function CustomRingsAdmin() {
   const router = useRouter();
   const [rings, setRings] = useState<CustomRing[]>([]);
@@ -499,7 +429,6 @@ export default function CustomRingsAdmin() {
       <CustomRingsBannerAdmin />
       <CustomRingsPresaleAdmin />
       <BlessingCeremonyAdmin />
-      <GemPriceTableAdmin />
 
       {rings.length === 0 ? (
         <div className="bg-white p-12 text-center" style={{ border: "1px solid var(--border)" }}>
