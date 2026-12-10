@@ -199,11 +199,42 @@ export const MEANINGS_BY_CATEGORY: Record<MeaningCategory, Meaning[]> = {
 // The ring's own "power" groups double as the meaning picker — main_power is
 // YOUR WISH, secondary_power is YOUR STRENGTH, tertiary_power is YOUR
 // BALANCE. Shared between the customer-facing configurator and the admin
-// form so both agree on which choice is "the diamond one".
-const POWER_KIND_TO_MEANING_CATEGORY: Partial<Record<GroupKind, MeaningCategory>> = {
+// form so both agree on which choice is "the diamond one". Exported so the
+// gem-price bulk-update route (app/api/admin/custom-rings/apply-gem-prices)
+// can reuse the same kind-to-category mapping instead of a third copy.
+export const POWER_KIND_TO_MEANING_CATEGORY: Partial<Record<GroupKind, MeaningCategory>> = {
   main_power: "wish",
   secondary_power: "strength",
   tertiary_power: "balance",
+};
+
+// The site's one shared gemstone price list — same number for this
+// gemstone's meaning choice across every custom ring, not set per-ring like
+// an ordinary choice's priceDelta. Keyed by Meaning.key (not array
+// position) so it stays correct even if MEANINGS_BY_CATEGORY's order ever
+// changes. Applied to every ring via the admin's "ปรับราคาพลอยตามตารางล่าสุด"
+// button (CustomRingsAdmin.tsx) hitting
+// POST /api/admin/custom-rings/apply-gem-prices — update this table and
+// re-run that button to push a new price sheet everywhere.
+export const MEANING_PRICE: Record<string, number> = {
+  CAREER: 3100,
+  WEALTH: 1000,
+  RELATIONSHIP: 850,
+  HEALTH: 300,
+  ACHIEVEMENT: 3500,
+  LEARNING: 450,
+  CONFIDENT: 450,
+  FOCUSED: 250,
+  DETERMINED: 450,
+  BRAVE: 450,
+  EXPRESSIVE: 250,
+  ENDURING: 350,
+  PEACE: 250,
+  JOY: 250,
+  INDEPENDENT: 250,
+  MOTIVATED: 250,
+  ENERGETIC: 700,
+  PRESENT: 300,
 };
 
 // True when the choice at this position within a power group is the one
