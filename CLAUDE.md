@@ -85,18 +85,25 @@ groups — YOUR WISH / STRENGTH / BALANCE).
   required to fill all three.
 - **A gemstone's price is shared across every ring, not set per-ring.**
   `MEANING_PRICE` in `lib/gemstoneMeanings.ts` (keyed by `Meaning.key`, not
-  array position) is the single price list for all 18 meanings. The admin's
-  "ราคาพลอยตามความหมาย" panel (`GemPriceTableAdmin` in `CustomRingsAdmin.tsx`)
-  shows it read-only and pushes it out to every ring with one button,
-  `POST /api/admin/custom-rings/apply-gem-prices` — for each ring, for each
+  array position) is the single price list for all 18 meanings. Pushing it
+  out to every ring is `POST /api/admin/custom-rings/apply-gem-prices`
+  (admin-gated): for each ring, for each
   `main_power`/`secondary_power`/`tertiary_power` group, it overwrites
   `priceDelta` on ONLY the first 6 choices (position 0-5, matched to
   `MEANINGS_BY_CATEGORY[category][i]`), leaving the 7th+ choice and every
   other field (swatch crops, overlay positions, labels) untouched, same
   "fetch whole, deep-modify only what's needed, replace whole" pattern as
-  any other full-entity endpoint. To push a new price sheet later: edit
-  `MEANING_PRICE`, redeploy, click the button again — no per-ring editing
-  needed.
+  any other full-entity endpoint. **No admin UI calls this** — an admin
+  panel showing the whole 18-row table was tried and removed for cluttering
+  `/admin/custom-rings` with something only needed rarely (a new price
+  sheet lands every so often, not every visit). To push a price sheet: edit
+  `MEANING_PRICE`, redeploy, then — logged into `/admin` in the browser, so
+  the request carries the admin cookie — run
+  `fetch("/api/admin/custom-rings/apply-gem-prices", {method:"POST"}).then(r=>r.json()).then(console.log)`
+  in that tab's DevTools console; the response reports how many
+  rings/choices it touched. **Any ring-edit tab open from before the run
+  still shows stale prices in its form until reloaded** — same concurrency
+  note as the top-of-file warning on admin edit tabs.
 - **`baseImageOverride`** on a choice fully replaces the ring's base photo
   (`+ Base (แทนรูปหลัก)` in the admin form) — for genuinely different
   physical ring products/designs. **`colorFilter`** on a choice is a CSS
