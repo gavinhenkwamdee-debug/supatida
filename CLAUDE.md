@@ -421,3 +421,43 @@ so the admin can preview one mid-edit without flipping it on for customers.
   Skipped for an admin (`isAdminToken` checked server-side in each page,
   passed down as `skipTracking`) so their own edit-checking doesn't inflate
   the number they're about to read.
+
+## Bulk product import (`/admin/import`, `app/api/import/route.ts`)
+
+Lets the admin upload a supplier's stock-sheet `.xlsx` straight from the
+browser and create many products at once — parsing happens client-side
+(dynamically-imported `xlsx` package), only the clean parsed JSON is POSTed
+to the server, so this is the one place products get created outside the
+normal one-at-a-time `ProductForm`.
+
+- **Two supplier formats, auto-detected, same page.** The original format
+  (`parseRows`) is a flat header-then-data sheet gated on a `STATUS === "ขาย"`
+  column, fixed column positions, identified per-row by an `Item ID`. A
+  second supplier ("Thai Jewels Manufacturing") ships a structurally
+  different sheet — title row + exchange-rate row + a `Job No.` header row
+  + data rows + a trailing totals/summary section — so it gets its own
+  parser (`parseThaiJewelsRows`), auto-selected in `handleFile()` by
+  scanning the raw rows for a cell literally equal to `"Job No."` rather
+  than asking the admin to pick a format. A future third format should
+  follow the same pattern: its own `parse*Rows()` function plus a cheap
+  structural sniff to auto-detect it, not a dropdown.
+- **Cost/margin columns are never imported.** The Thai Jewels sheet also
+  has ต้นทุน (USD/THB cost), ตัวคูณ (multiplier) and กำไร (profit) columns —
+  `parseThaiJewelsRows` deliberately never reads them. `specifications` is
+  shown on the customer-facing product detail page by default (only
+  `Product Code`/`Diamond Size`/`Ring Size` are filtered out there), so
+  writing internal margin figures into it would leak them to the live site.
+- Duplicate detection (`handleFile()`) matches an uploaded row against
+  existing products by `Item ID` OR `Product Code` in `specifications` —
+  the Thai Jewels format has no `Item ID`, so without the `Product Code`
+  fallback every re-upload of the same sheet would silently duplicate.
+- **"ซ่อนสินค้าหลัง import (hidden)" checkbox** on the preview step —
+  `app/api/import/route.ts` passes it through as the `hidden` field on every
+  `createProduct()` call in the batch (visible by default otherwise, i.e.
+  `false` unless checked). It defaults to checked automatically when the
+  Thai Jewels format is detected (new-arrival batches from that supplier
+  are meant to be reviewed/priced before going live), and unchecked for the
+  original format, matching that tool's existing behavior.
+- `app/api/import/route.ts` is admin-gated (`isAdminRequest`) — this was
+  previously missing entirely (anyone could POST products with no auth),
+  fixed while extending the route for the `hidden` field.
