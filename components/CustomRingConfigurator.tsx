@@ -39,6 +39,11 @@ const THB = (n: number) =>
 const ENGRAVING_MAX_LENGTH = 10;
 const ENGRAVING_FEE = 500;
 
+// Flat, global add-on (not admin-priced per ring, same reasoning as
+// ENGRAVING_FEE above) for a customer who doesn't know their ring size —
+// the shop ships them a sizer kit instead, after the order's confirmed.
+const RING_SIZER_KIT_FEE = 100;
+
 // blessingDob comes straight out of <input type="date"> as "YYYY-MM-DD" —
 // shown to the admin in a readable Thai date instead of that raw ISO string.
 function formatBlessingDob(dob: string): string {
@@ -129,6 +134,8 @@ function GroupSection({
   textValue,
   onTextChange,
   onlyWhiteGold,
+  wantsSizerKit,
+  onToggleSizerKit,
 }: {
   group: CustomRingGroup;
   selectedId: number | undefined;
@@ -143,6 +150,12 @@ function GroupSection({
   // hidden. A group with no such flagged choice is untouched (it isn't a
   // "ring color" style group at all).
   onlyWhiteGold?: boolean;
+  // Rendered right under whichever "dropdown"-kind group this ring has
+  // (in practice always the ring-size picker) rather than as its own fixed
+  // section, so it shows up exactly where a customer is already looking
+  // when they realize they don't know their size.
+  wantsSizerKit?: boolean;
+  onToggleSizerKit?: (checked: boolean) => void;
 }) {
   // The diamond/gem toggle only makes sense for a plain "pick your stone"
   // group — a meaning group always shows all 6 meanings together regardless
@@ -217,16 +230,34 @@ function GroupSection({
       )}
 
       {group.kind === "dropdown" ? (
-        <select
-          value={selectedId ?? ""}
-          onChange={(e) => onToggle(Number(e.target.value))}
-          className="w-full px-3 py-2.5 text-sm font-sans outline-none"
-          style={{ border: "1px solid var(--border)", color: "var(--charcoal)", backgroundColor: "white" }}
-        >
-          {visibleChoices.map((c) => (
-            <option key={c.id} value={c.id}>{c.label}</option>
-          ))}
-        </select>
+        <>
+          <select
+            value={selectedId ?? ""}
+            onChange={(e) => onToggle(Number(e.target.value))}
+            className="w-full px-3 py-2.5 text-sm font-sans outline-none"
+            style={{ border: "1px solid var(--border)", color: "var(--charcoal)", backgroundColor: "white" }}
+          >
+            {visibleChoices.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </select>
+          <div className="mt-3">
+            <label className="flex items-start gap-2 text-xs font-sans cursor-pointer" style={{ color: "var(--charcoal)" }}>
+              <input
+                type="checkbox"
+                checked={Boolean(wantsSizerKit)}
+                onChange={(e) => onToggleSizerKit?.(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>ไม่ทราบไซส์ ขอชุดวัดไซส์จากทางร้าน (+{THB(RING_SIZER_KIT_FEE)})</span>
+            </label>
+            {wantsSizerKit && (
+              <p className="text-xs font-sans mt-1.5 ml-6" style={{ color: "var(--muted)" }}>
+                จัดส่งหลังยืนยันออเดอร์ค่ะ
+              </p>
+            )}
+          </div>
+        </>
       ) : allHaveImages ? (
         <div className="flex flex-wrap gap-x-4 gap-y-3">
           {visibleChoices.map((c) => (
@@ -358,6 +389,9 @@ export default function CustomRingConfigurator({
   const [blessingError, setBlessingError] = useState("");
   const [realPhotoIndex, setRealPhotoIndex] = useState<number | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // Site-wide add-on (see RING_SIZER_KIT_FEE above) — independent of any
+  // specific ring's own groups, same reasoning as wantsBlessing.
+  const [wantsSizerKit, setWantsSizerKit] = useState(false);
 
   const groups = ring.groups;
 
@@ -459,9 +493,12 @@ export default function CustomRingConfigurator({
       rows.push({ label: "วันเกิด", value: formatBlessingDob(blessingDob) });
       rows.push({ label: "เวลาเกิด", value: blessingBirthTime.trim() || "-" });
     }
+    if (wantsSizerKit) {
+      rows.push({ label: "ชุดวัดไซส์", value: `ไม่ทราบไซส์ ขอชุดวัดไซส์ (+${THB(RING_SIZER_KIT_FEE)})` });
+    }
     return rows;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, selections, textValues, diamondShapes, wantsBlessing, blessingName, blessingSurname, blessingDob, blessingBirthTime]);
+  }, [groups, selections, textValues, diamondShapes, wantsBlessing, blessingName, blessingSurname, blessingDob, blessingBirthTime, wantsSizerKit]);
 
   // Switching diamond shape swaps the SAME overlay <img> element's `src`
   // (same choice id, so React keeps the element) — the new position/size
@@ -520,7 +557,11 @@ export default function CustomRingConfigurator({
   }, [groups, textValues]);
 
   const totalPrice =
-    ring.basePrice + selectedChoices.reduce((sum, c) => sum + c.priceDelta, 0) + sizeSurcharge + engravingFee;
+    ring.basePrice +
+    selectedChoices.reduce((sum, c) => sum + c.priceDelta, 0) +
+    sizeSurcharge +
+    engravingFee +
+    (wantsSizerKit ? RING_SIZER_KIT_FEE : 0);
 
   // Pre-sale discounts the whole configured total (base + every
   // customization), not just ring.basePrice — "5% off this ring, however
@@ -677,6 +718,8 @@ export default function CustomRingConfigurator({
                   textValue={textValues[g.id]}
                   onTextChange={(v) => setTextValues((prev) => ({ ...prev, [g.id]: v }))}
                   onlyWhiteGold={Boolean(metalChoice?.onlyWhiteGold)}
+                  wantsSizerKit={wantsSizerKit}
+                  onToggleSizerKit={setWantsSizerKit}
                 />
                 {isDiamondMeaning(g) && (
                   <div className="pb-5">

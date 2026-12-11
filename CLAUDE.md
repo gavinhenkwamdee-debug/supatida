@@ -206,6 +206,18 @@ Hero banner config lives in `site_settings` key `custom-rings-banner`
   officiant's name was only added here after the admin confirmed they'd
   cleared that with them, since naming them is a lineage/reputation
   matter, not just copy.
+- **Ring-sizer kit**: another flat, global add-on like engraving/blessing —
+  `RING_SIZER_KIT_FEE` (100 baht) in `CustomRingConfigurator.tsx`. A
+  checkbox ("ไม่ทราบไซส์ ขอชุดวัดไซส์จากทางร้าน") renders directly under
+  whichever group has `kind === "dropdown"` (in practice always the ring-size
+  picker) rather than as its own fixed section, so it shows up exactly
+  where a customer is already looking when they realize they don't know
+  their size — handled inside `GroupSection`'s dropdown branch via
+  `wantsSizerKit`/`onToggleSizerKit` props, not a trailing section like
+  blessing/photos. Checking it does NOT disable or hide the size dropdown
+  itself; the two are independent. Added to `totalPrice` (so it's covered
+  by an active pre-sale discount like everything else) and to
+  `summaryRows` for the LINE order summary.
 - **Pre-sale discount** (`lib/custom-rings-presale-config.ts`, `site_settings`
   key `custom-rings-presale`) — a short, date-bounded % off every custom
   ring, separate from the 11.11 campaign (that covers the regular product
