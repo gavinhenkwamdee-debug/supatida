@@ -253,7 +253,7 @@ function GroupSection({
             </label>
             {wantsSizerKit && (
               <p className="text-xs font-sans mt-1.5 ml-6" style={{ color: "var(--muted)" }}>
-                ทางร้านจะจัดส่งชุดวัดไซส์ให้หลังจากยืนยันออเดอร์เรียบร้อยแล้วค่ะ
+                จัดส่งหลังยืนยันออเดอร์ค่ะ
               </p>
             )}
           </div>
