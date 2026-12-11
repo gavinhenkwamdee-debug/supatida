@@ -95,6 +95,69 @@ function parseRows(rows: any[][]): Omit<PreviewProduct, "duplicate">[] {
   return results;
 }
 
+// ── "Thai Jewels Manufacturing" price-summary sheet (a second, unrelated
+// supplier format — title row + exchange-rate row + header row + data rows
+// + a trailing summary section, not the simple header-then-data shape
+// parseRows above expects) ───────────────────────────────────────────────
+// Columns by position (0-indexed): # | รูป | Job No. | Style No. | ประเภท |
+// ทอง (e.g. "18KTW"/"14KTP" — karat + W/P for White/Pink-Rose) |
+// น้ำหนักทอง (g) | เพชร LGD รวม (ct) | จำนวนเม็ด | เม็ดกลาง | เม็ดข้าง |
+// ต้นทุน (USD) | ต้นทุน (THB) | ตัวคูณ | ราคาขาย (THB) | กำไร (THB).
+// Deliberately NEVER reads the last 5 of those (cost/multiplier/profit) —
+// those are internal margin figures, not something to ever let into
+// `specifications`, which the product detail page shows to customers.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function findThaiJewelsHeaderRow(rows: any[][]): number {
+  return rows.findIndex((row) => Array.isArray(row) && row.some((cell) => String(cell ?? "").trim() === "Job No."));
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parseThaiJewelsRows(rows: any[][]): Omit<PreviewProduct, "duplicate">[] {
+  const headerIdx = findThaiJewelsHeaderRow(rows);
+  if (headerIdx === -1) return [];
+
+  const results: Omit<PreviewProduct, "duplicate">[] = [];
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!Array.isArray(row) || typeof row[0] !== "number") continue; // stops at the blank row + trailing summary section
+
+    const jobNo = String(row[2] ?? "").trim();
+    const styleNo = String(row[3] ?? "").trim();
+    if (!styleNo) continue;
+    const catTh = String(row[4] ?? "").trim();
+    const goldSpec = String(row[5] ?? "").trim(); // e.g. "18KTW"
+    const goldWeight = row[6];
+    const totalCt = row[7];
+    const diamondCount = row[8];
+    const priceRaw = row[14];
+
+    const price = typeof priceRaw === "number"
+      ? priceRaw
+      : parseFloat(String(priceRaw ?? "0").replace(/[^0-9.]/g, ""));
+    if (!price || price <= 0) continue;
+
+    const category = CATEGORY_MAP[catTh] || "Rings";
+
+    const karatMatch = goldSpec.match(/(\d+)\s*K/i);
+    const karat = karatMatch ? `${karatMatch[1]}K` : "";
+    const colorLetter = goldSpec.slice(-1).toUpperCase();
+    const metalColor = colorLetter === "P" ? "Rose Gold" : colorLetter === "Y" ? "Yellow Gold" : "White Gold";
+    const metal = karat ? `${karat} Gold` : goldSpec;
+
+    const name = [metalColor, karat, "Diamond", category.replace(/s$/, "")].filter(Boolean).join(" ");
+
+    const specs: Record<string, string> = { "Product Code": styleNo };
+    if (metal) specs["Metal"] = metal;
+    if (metalColor) specs["Metal Color"] = metalColor;
+    if (typeof totalCt === "number") specs["Total Carat Weight"] = `${totalCt} ct`;
+    if (typeof diamondCount === "number") specs["Number of Diamonds"] = String(diamondCount);
+    if (typeof goldWeight === "number") specs["Gold Weight"] = `${goldWeight} g`;
+
+    results.push({ code: jobNo || styleNo, name, category, price, specifications: specs });
+  }
+  return results;
+}
+
 export default function ImportPage() {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -105,6 +168,7 @@ export default function ImportPage() {
   const [products, setProducts] = useState<PreviewProduct[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [importedCount, setImportedCount] = useState(0);
+  const [hiddenOnImport, setHiddenOnImport] = useState(false);
 
   // ── Parse file in browser (no upload needed) ─────────────
   async function handleFile(file: File) {
@@ -119,25 +183,30 @@ export default function ImportPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 }) as any[][];
 
-      const parsed = parseRows(rows.slice(1));
+      const isThaiJewelsFormat = rows.some(
+        (row) => Array.isArray(row) && row.some((c) => String(c ?? "").trim() === "Job No.")
+      );
+      const parsed = isThaiJewelsFormat ? parseThaiJewelsRows(rows) : parseRows(rows.slice(1));
 
-      // Check duplicates via API
+      // Check duplicates via API (match on Item ID, or Product Code when that's
+      // the only identifier the sheet provides, e.g. the Thai Jewels format)
       const existingRes = await fetch("/api/products");
       const existing = await existingRes.json();
-      const existingItemIds = new Set(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        existing.map((p: any) => p.specifications?.["Item ID"] || "").filter(Boolean)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const existingKeys = new Set(
+        existing.flatMap((p: any) => [p.specifications?.["Item ID"], p.specifications?.["Product Code"]].filter(Boolean))
       );
 
       const preview: PreviewProduct[] = parsed.map((p) => ({
         ...p,
-        duplicate: existingItemIds.has(p.specifications["Item ID"] || "__"),
+        duplicate: existingKeys.has(p.specifications["Item ID"] || p.specifications["Product Code"] || "__"),
       }));
 
       setProducts(preview);
       const sel = new Set<number>();
       preview.forEach((p, i) => { if (!p.duplicate) sel.add(i); });
       setSelected(sel);
+      setHiddenOnImport(isThaiJewelsFormat);
       setStep("preview");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "อ่านไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
@@ -155,7 +224,7 @@ export default function ImportPage() {
       const res = await fetch("/api/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ products: toImport }),
+        body: JSON.stringify({ products: toImport, hidden: hiddenOnImport }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Import failed");
@@ -264,6 +333,16 @@ export default function ImportPage() {
               <span className="text-xs font-sans" style={labelStyle}>
                 เลือก {selected.size} / {nonDupCount} รายการ
               </span>
+              <label className="flex items-center gap-2 text-xs font-sans cursor-pointer" style={labelStyle}>
+                <input
+                  type="checkbox"
+                  checked={hiddenOnImport}
+                  onChange={(e) => setHiddenOnImport(e.target.checked)}
+                  className="w-4 h-4 cursor-pointer"
+                  style={{ accentColor: "var(--gold)" }}
+                />
+                ซ่อนสินค้าหลัง import (hidden)
+              </label>
             </div>
             <div className="flex gap-3">
               <button onClick={() => setStep("upload")}
