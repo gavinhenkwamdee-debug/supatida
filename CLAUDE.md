@@ -461,3 +461,12 @@ normal one-at-a-time `ProductForm`.
 - `app/api/import/route.ts` is admin-gated (`isAdminRequest`) — this was
   previously missing entirely (anyone could POST products with no auth),
   fixed while extending the route for the `hidden` field.
+- **`POST /api/admin/products/round-prices`** (admin-gated, no UI
+  button — same one-off browser-console trigger pattern as
+  `apply-gem-prices`) rounds every price in the Thai Jewels batch UP to the
+  nearest value ending in 500 or 900 (`roundUpTo500Or900()`:
+  15000→15500, 15600→15900, 15950→16500 — never down, never touched if
+  already ending in 500/900). Scoped to only that batch by filtering
+  `getAllProducts()` for `"Gold Weight" in specifications` — that key is
+  written ONLY by `parseThaiJewelsRows`, so this must never be reused for a
+  site-wide price rounding without re-checking that scope first.
