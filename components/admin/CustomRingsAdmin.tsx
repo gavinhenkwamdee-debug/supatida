@@ -377,7 +377,11 @@ function CustomRingsStatsAdmin({ rings }: { rings: CustomRing[] }) {
             <span className="text-base font-bold" style={{ color: "var(--charcoal)" }}>{stats.pageViews.toLocaleString()}</span>{" "}
             ครั้ง
           </p>
-          {stats.rings.length > 0 && (
+          {stats.rings.length === 0 ? (
+            <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>
+              ยังไม่มีใครกดเข้าไปดูแหวนแบบใดแบบหนึ่งเลย (มีแต่คนเข้าหน้ารวมด้านบน) — ตารางด้านล่างจะขึ้นเองเมื่อมีคนกดเข้าไปดูแหวนสักแบบ
+            </p>
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs font-sans min-w-[480px]">
                 <thead>
