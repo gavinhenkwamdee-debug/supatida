@@ -240,6 +240,28 @@ Hero banner config lives in `site_settings` key `custom-rings-banner`
   while the presale is live — admin edits its title/message and the
   percent/dates from the same `CustomRingsPresaleAdmin` panel in
   `CustomRingsAdmin.tsx`.
+- **Its own traffic + funnel stats** (`lib/custom-rings-tracking.ts`, table
+  `custom_rings_events`) — same separate-stream reasoning as the
+  campaign-1111/styling-lookbook/about trackers, except this one tracks a
+  3-step funnel per ring instead of a flat view/click count, since the
+  question here is "how far did they get," not just "did they look":
+  `ring_view` (opened a ring's `/thewishnote/[id]` page) →
+  `summary_open` (got as far as opening the LINE order-summary popup —
+  `handleOpenSummary()` in `CustomRingConfigurator.tsx`) → `line_click`
+  (actually clicked through to LINE). Each step is a subset of the one
+  before it, so reading the three counts per ring left-to-right shows
+  exactly where interest drops off. A separate `page_view` (no ring id)
+  counts landings on `/thewishnote` itself, fired by the small client leaf
+  `CustomRingsPageViewTracker.tsx` since `CustomRingsLandingPage.tsx` is a
+  server component and can't fire its own `useEffect`. Public write via
+  `POST /api/custom-rings/track`, admin-only read via
+  `GET /api/admin/custom-rings/stats`, shown as a table in
+  `CustomRingsStatsAdmin` (`CustomRingsAdmin.tsx`) — ring names resolved
+  from the admin page's already-loaded ring list, no extra fetch. Skipped
+  for an admin (`isAdminToken`, checked server-side in both
+  `CustomRingsLandingPage.tsx` and `app/thewishnote/[id]/page.tsx`, passed
+  down as `skip`/`skipTracking`) so their own checking doesn't inflate the
+  numbers they're about to read.
 ## 11.11 campaign (`/1111`, admin at `/admin/campaign-1111`)
 
 Config lives in `site_settings` key `campaign-1111` (no table/column, so no
