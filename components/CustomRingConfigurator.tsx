@@ -30,6 +30,16 @@ const POWER_KIND_TO_MEANING_CATEGORY: Partial<Record<GroupKind, MeaningCategory>
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
 
+// Funnel tracking (see lib/custom-rings-tracking.ts) — fire-and-forget, never
+// blocks the UI it's attached to.
+function trackCustomRingEvent(type: "ring_view" | "summary_open" | "line_click", ringId: number) {
+  fetch("/api/custom-rings/track", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type, ringId }),
+  }).catch(() => {});
+}
+
 // Engraving ("text_input" groups) isn't admin-priced per choice — a
 // text_input group always has an empty choices array, so there's nowhere in
 // the admin UI to set a priceDelta for it. The fee is a flat, global add-on
@@ -323,6 +333,7 @@ export default function CustomRingConfigurator({
   ring,
   blessingConfig,
   presalePercent = null,
+  skipTracking = false,
 }: {
   ring: CustomRingDetail;
   blessingConfig?: BlessingCeremonyConfig;
@@ -330,7 +341,15 @@ export default function CustomRingConfigurator({
   // presale running right now, so this component never needs the full
   // config or to re-check dates itself.
   presalePercent?: number | null;
+  // Server-computed (isAdminToken) so an admin checking their own ring
+  // doesn't inflate the view/funnel counts they're about to read.
+  skipTracking?: boolean;
 }) {
+  useEffect(() => {
+    if (!skipTracking) trackCustomRingEvent("ring_view", ring.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [selections, setSelections] = useState<Record<number, number | undefined>>(() => {
     const initial: Record<number, number | undefined> = {};
     for (const g of ring.groups) {
@@ -643,6 +662,7 @@ export default function CustomRingConfigurator({
       }
     }
     setBlessingError("");
+    if (!skipTracking) trackCustomRingEvent("summary_open", ring.id);
     setSummaryOpen(true);
   }
 
@@ -1094,6 +1114,7 @@ export default function CustomRingConfigurator({
                 href="https://lin.ee/U9D2iyG"
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => { if (!skipTracking) trackCustomRingEvent("line_click", ring.id); }}
                 className="w-full text-center py-3.5 text-xs tracking-widest uppercase font-sans transition-opacity hover:opacity-80"
                 style={{ border: "1px solid var(--charcoal)", color: "white", backgroundColor: "var(--charcoal)" }}
               >

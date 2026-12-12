@@ -7,6 +7,7 @@ import type { CustomRing, CustomRingDetail } from "@/lib/customRings";
 import type { CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
 import type { BlessingCeremonyConfig } from "@/lib/blessing-ceremony-config";
 import type { CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
+import type { CustomRingsStats } from "@/lib/custom-rings-tracking";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -346,6 +347,69 @@ function CustomRingsPresaleAdmin() {
   );
 }
 
+// Traffic + funnel stats for /thewishnote (see lib/custom-rings-tracking.ts)
+// — same "separate stream from the site-wide counters" reasoning as the
+// About Us / 11.11 / styling-lookbook trackers. Ring names are resolved
+// from the already-loaded `rings` list (no extra fetch needed); a ring_id
+// with no matching ring just falls back to showing the raw id (e.g. a ring
+// that's since been deleted).
+function CustomRingsStatsAdmin({ rings }: { rings: CustomRing[] }) {
+  const [stats, setStats] = useState<CustomRingsStats | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/custom-rings/stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: CustomRingsStats | null) => setStats(d))
+      .catch(() => {});
+  }, []);
+
+  return (
+    <div className="bg-white p-6 mb-6" style={{ border: "1px solid var(--border)" }}>
+      <h2 className="text-sm tracking-wide mb-3" style={{ color: "var(--charcoal)" }}>สถิติการเข้าชม The Wish Note</h2>
+      {!stats ? (
+        <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>กำลังโหลด…</p>
+      ) : stats.pageViews === 0 && stats.rings.length === 0 ? (
+        <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>ยังไม่มีคนเข้าชมหน้านี้</p>
+      ) : (
+        <>
+          <p className="text-xs font-sans mb-3" style={{ color: "var(--muted)" }}>
+            คนเข้ามาดูหน้ารวมทั้งหมด{" "}
+            <span className="text-base font-bold" style={{ color: "var(--charcoal)" }}>{stats.pageViews.toLocaleString()}</span>{" "}
+            ครั้ง
+          </p>
+          {stats.rings.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs font-sans min-w-[480px]">
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border)" }}>
+                    <th className="text-left py-1.5 pr-2" style={{ color: "var(--muted)" }}>แหวน</th>
+                    <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>เข้าดู</th>
+                    <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>กดสรุปแบบ</th>
+                    <th className="text-right py-1.5 pl-2" style={{ color: "var(--muted)" }}>กดไปไลน์</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.rings.map((s) => {
+                    const name = rings.find((r) => r.id === s.ringId)?.name ?? `#${s.ringId}`;
+                    return (
+                      <tr key={s.ringId} style={{ borderBottom: "1px solid var(--border)" }}>
+                        <td className="py-1.5 pr-2" style={{ color: "var(--charcoal)" }}>{name}</td>
+                        <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.ringViews.toLocaleString()}</td>
+                        <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.summaryOpens.toLocaleString()}</td>
+                        <td className="text-right py-1.5 pl-2" style={{ color: "var(--charcoal)" }}>{s.lineClicks.toLocaleString()}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function CustomRingsAdmin() {
   const router = useRouter();
   const [rings, setRings] = useState<CustomRing[]>([]);
@@ -426,6 +490,7 @@ export default function CustomRingsAdmin() {
         </div>
       </div>
 
+      <CustomRingsStatsAdmin rings={rings} />
       <CustomRingsBannerAdmin />
       <CustomRingsPresaleAdmin />
       <BlessingCeremonyAdmin />

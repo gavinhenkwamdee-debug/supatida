@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { getEnabledCustomRings } from "@/lib/customRings";
 import { getSetting } from "@/lib/settings";
+import { ADMIN_TOKEN_COOKIE, isAdminToken } from "@/lib/admin-auth";
 import { DEFAULT_CUSTOM_RINGS_BANNER, type CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
 import { DEFAULT_CUSTOM_RINGS_PRESALE, isPresaleLive, presalePrice, type CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
 import CustomRingsPresalePopup from "./CustomRingsPresalePopup";
+import CustomRingsPageViewTracker from "./CustomRingsPageViewTracker";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -48,15 +51,18 @@ const STEPS = [
 // right page without this component needing a basePath to juggle.
 export default async function CustomRingsLandingPage() {
   const basePath = "/thewishnote";
-  const [rings, banner, presale] = await Promise.all([
+  const [rings, banner, presale, cookieStore] = await Promise.all([
     getEnabledCustomRings(),
     getSetting<CustomRingsBannerConfig>("custom-rings-banner", DEFAULT_CUSTOM_RINGS_BANNER),
     getSetting<CustomRingsPresaleConfig>("custom-rings-presale", DEFAULT_CUSTOM_RINGS_PRESALE),
+    cookies(),
   ]);
   const presaleLive = isPresaleLive(presale);
+  const isAdmin = isAdminToken(cookieStore.get(ADMIN_TOKEN_COOKIE)?.value);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "var(--ivory)" }}>
+      <CustomRingsPageViewTracker skip={isAdmin} />
       <div className="text-center py-6" style={{ borderBottom: "1px solid var(--border)", backgroundColor: "white" }}>
         <Link href="/" className="inline-block">
           <h1 className="text-2xl tracking-[0.2em]" style={{ color: "var(--charcoal)" }}>SUPATIDA</h1>
