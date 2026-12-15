@@ -226,7 +226,10 @@ export default function ProductDetailClient({ product, campaign = null }: { prod
             <div className="w-12 h-px mb-6" style={{ backgroundColor: "var(--gold)" }} />
 
             {product.description && (
-              <p className="text-sm leading-relaxed mb-8 font-sans" style={{ color: "var(--muted)" }}>
+              <p
+                className="text-sm leading-relaxed mb-8 font-sans"
+                style={{ color: "var(--muted)", whiteSpace: "pre-line" }}
+              >
                 {product.description}
               </p>
             )}
