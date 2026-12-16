@@ -41,6 +41,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Bulk Import
           </Link>
           <Link
+            href="/admin/bulk-images"
+            className="text-xs tracking-widest uppercase transition-opacity hover:opacity-100 opacity-70 whitespace-nowrap"
+          >
+            Bulk Images
+          </Link>
+          <Link
             href="/"
             target="_blank"
             className="text-xs tracking-widest uppercase transition-opacity hover:opacity-100 opacity-70 whitespace-nowrap"

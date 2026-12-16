@@ -492,3 +492,39 @@ normal one-at-a-time `ProductForm`.
   `getAllProducts()` for `"Gold Weight" in specifications` — that key is
   written ONLY by `parseThaiJewelsRows`, so this must never be reused for a
   site-wide price rounding without re-checking that scope first.
+
+## Bulk image upload by product code (`/admin/bulk-images`)
+
+Lets the admin drop many photo files in at once and have each one attached
+to the right product automatically, instead of opening each product's edit
+page and uploading one at a time — useful right after a bulk import (whose
+products have no photos yet) or any time a batch of photos comes back from
+a supplier/photographer already named by product code.
+
+- **Matches by filename against each product's `Product Code` specification**
+  (`BulkImagesAdmin.tsx`'s `matchFilename()`), e.g. `SP1023.jpg` → the
+  product whose `specifications["Product Code"]` is `SP1023`. For a product
+  with multiple photos, a trailing sequence number (`SP1023-1.jpg`,
+  `SP1023-2.jpg`, also `_1`/`(1)`) assigns them to sequential empty slots in
+  that order — but **only once stripping it actually resolves to a real
+  product code**: a code can itself legitimately end in digits/hyphens
+  (e.g. `SP-1023`), so the whole filename is always tried first, and the
+  sequence-number guess only kicks in as a fallback once that direct match
+  fails. Never guesses blindly.
+- **Never overwrites an existing photo.** For each matched product, only
+  slots that are currently empty (out of the same `MAX_SLOTS = 5` cap as
+  `ProductForm.tsx`) are offered as targets; a product already full is
+  shown with a "มีรูปครบ 5 ช่องแล้ว" reason instead of a slot, and excluded
+  from the upload by default — the admin would need to free a slot on that
+  product's own edit page first.
+- Reuses the existing per-product `/api/upload` route exactly as
+  `ProductForm.tsx` does (same `file`/`productId`/`slot` fields) — this
+  tool is purely a bulk front-end for picking the right product+slot per
+  file, not a separate upload path.
+- **Server-rendered from `getAllProducts()`** (`app/admin/bulk-images/page.tsx`),
+  not a client-side fetch from `/api/products` — that route only returns
+  hidden products when an `x-admin` header is sent, which nothing in the
+  codebase currently sends, so fetching it client-side would silently miss
+  every hidden product. A freshly bulk-imported batch is hidden by default
+  (see above), which is exactly the kind of batch this tool is for, so it
+  has to see hidden products.
