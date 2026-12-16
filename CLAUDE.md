@@ -520,7 +520,15 @@ a supplier/photographer already named by product code.
 - Reuses the existing per-product `/api/upload` route exactly as
   `ProductForm.tsx` does (same `file`/`productId`/`slot` fields) — this
   tool is purely a bulk front-end for picking the right product+slot per
-  file, not a separate upload path.
+  file, not a separate upload path. **Also reuses `ProductForm.tsx`'s
+  client-side `compressImage()` step byte-for-byte** (resize to max 1800px,
+  re-encode as JPEG q0.85) before every upload — the first version of this
+  tool skipped it and uploaded original camera/studio files as-is, which
+  are often several MB and silently exceeded the platform's request-body
+  size limit, failing every file with no useful error (the platform's own
+  error response isn't JSON, so the generic fallback message showed
+  instead). Any future upload path added here must keep this step; skipping
+  it reproduces that exact failure.
 - **Server-rendered from `getAllProducts()`** (`app/admin/bulk-images/page.tsx`),
   not a client-side fetch from `/api/products` — that route only returns
   hidden products when an `x-admin` header is sent, which nothing in the

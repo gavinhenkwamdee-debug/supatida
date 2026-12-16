@@ -8,6 +8,36 @@ const MAX_SLOTS = 5;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 
+// Same resize-then-reencode step ProductForm.tsx's ImageSlot already does
+// before every single-image upload — without it, an original camera/studio
+// photo (often several MB) can exceed the platform's request-body size
+// limit and fail with no useful error message. Keeping this identical (not
+// just "similar") means a photo that uploads fine one-by-one in the normal
+// product form also uploads fine here.
+async function compressImage(file: File): Promise<File> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const MAX = 1800;
+      let { width, height } = img;
+      if (width > MAX || height > MAX) {
+        if (width > height) { height = Math.round((height * MAX) / width); width = MAX; }
+        else { width = Math.round((width * MAX) / height); height = MAX; }
+      }
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        resolve(new File([blob!], file.name, { type: "image/jpeg" }));
+      }, "image/jpeg", 0.85);
+    };
+    img.src = url;
+  });
+}
+
 function normalizeCode(s: string): string {
   return s.trim().toUpperCase();
 }
@@ -171,12 +201,16 @@ export default function BulkImagesAdmin({ products }: { products: Product[] }) {
       if (!row.selected || row.status !== "idle" || !row.product || row.slot === undefined) continue;
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: "uploading" } : r)));
       try {
+        const compressed = await compressImage(row.file);
         const formData = new FormData();
-        formData.append("file", row.file);
+        formData.append("file", compressed);
         formData.append("productId", String(row.product.id));
         formData.append("slot", String(row.slot));
         const res = await fetch("/api/upload", { method: "POST", body: formData });
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Upload failed");
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          throw new Error(data?.error || `Upload failed (${res.status})`);
+        }
         setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: "done" } : r)));
       } catch (e) {
         setRows((prev) =>
