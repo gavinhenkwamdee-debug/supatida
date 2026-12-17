@@ -492,6 +492,20 @@ normal one-at-a-time `ProductForm`.
   `getAllProducts()` for `"Gold Weight" in specifications` — that key is
   written ONLY by `parseThaiJewelsRows`, so this must never be reused for a
   site-wide price rounding without re-checking that scope first.
+- **`POST /api/admin/products/apply-thai-jewels-launch`** (admin-gated, no
+  UI button — same one-off console-trigger pattern as the two routes
+  above) sets, for every product in that same batch: `specifications["Diamond
+  Quality"] = "E-F VS Clarity Up"`, `igi = true`, and `description` to an
+  admin-picked launch caption (hardcoded `LAUNCH_CAPTION` in the route) —
+  this batch is genuinely the shop's first run of single pieces that come
+  with a real IGI Report Card each, since IGI only issues one when a few
+  hundred pieces are certified together, unlike the shop's usual one-off
+  custom orders. Same scope guard as `round-prices`: matched by `"Gold
+  Weight" in specifications`, never reused more broadly without
+  re-checking that first. Unlike `apply-gem-prices`'s per-choice diff, this
+  one has no "skip if unchanged" check — every field it touches is a fixed
+  value, not something computed per-product, so unconditionally setting it
+  on every call is already idempotent.
 
 ## Bulk image upload by product code (`/admin/bulk-images`)
 
