@@ -11,17 +11,21 @@ const LAUNCH_CAPTION =
 
 // One-off bulk content fixup, same "no admin UI button, triggered from the
 // browser console while logged into /admin" pattern as apply-gem-prices and
-// round-prices. Scoped to only the Thai Jewels batch via the "Gold Weight"
-// specification key — written ONLY by that import's parser (see CLAUDE.md's
-// bulk-import section) — so this must never be reused more broadly without
-// re-checking that scope first.
+// round-prices. Scoped to only the Thai Jewels batch via the "Product Code"
+// specification key — written UNCONDITIONALLY by that import's parser for
+// every row (see CLAUDE.md's bulk-import section) — so this must never be
+// reused more broadly without re-checking that scope first. (The first
+// version of this route and round-prices matched on "Gold Weight" instead,
+// which that same parser only writes when the source sheet's gold-weight
+// cell was a number — 4 of the 53 rows had a blank/non-numeric cell there,
+// so that filter silently missed them: round 1 only updated 49.)
 export async function POST(request: Request) {
   if (!isAdminRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const products = await getAllProducts();
-  const batch = products.filter((p) => "Gold Weight" in p.specifications);
+  const batch = products.filter((p) => "Product Code" in p.specifications);
 
   for (const product of batch) {
     await updateProduct(product.id, {
