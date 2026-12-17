@@ -6,6 +6,7 @@ import { seededShuffle } from "@/lib/shuffle";
 import type { Product } from "@/lib/db";
 
 const POPULAR_COUNT = 10;
+const NEW_ARRIVALS_COUNT = 10;
 
 interface PageProps {
   searchParams: Promise<{
@@ -41,8 +42,11 @@ function sortFiltered(products: Product[]): Product[] {
   });
 }
 
-// Default "All Pieces" view: popular items pinned on top, the rest shuffled
-// (stable per day), sold-out always last.
+// Default "All Pieces" view: popular items pinned on top, then a slice of
+// the most recently added products (so a fresh batch doesn't just vanish
+// into the shuffle, buried under products with more views by virtue of
+// having existed longer), then the rest shuffled (stable per day), sold-out
+// always last.
 function sortDefault(products: Product[]): { ordered: Product[]; popularIds: Set<number> } {
   const soldOut = products.filter((p) => p.soldOut);
   const available = products.filter((p) => !p.soldOut);
@@ -53,11 +57,17 @@ function sortDefault(products: Product[]): { ordered: Product[]; popularIds: Set
     .slice(0, POPULAR_COUNT);
   const popularIds = new Set(popular.map((p) => p.id));
 
-  const rest = available.filter((p) => !popularIds.has(p.id));
+  const newArrivals = available
+    .filter((p) => !popularIds.has(p.id))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, NEW_ARRIVALS_COUNT);
+  const newArrivalIds = new Set(newArrivals.map((p) => p.id));
+
+  const rest = available.filter((p) => !popularIds.has(p.id) && !newArrivalIds.has(p.id));
   const today = new Date().toISOString().slice(0, 10);
   const shuffledRest = seededShuffle(rest, today);
 
-  return { ordered: [...popular, ...shuffledRest, ...soldOut], popularIds };
+  return { ordered: [...popular, ...newArrivals, ...shuffledRest, ...soldOut], popularIds };
 }
 
 export default async function CatalogPage({ searchParams }: PageProps) {

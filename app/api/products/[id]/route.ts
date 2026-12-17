@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidateTag, revalidatePath } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { getProductById, updateProduct, deleteProduct } from "@/lib/db";
 
 type Params = { params: Promise<{ id: string }> };
@@ -17,7 +17,6 @@ export async function PUT(request: Request, { params }: Params) {
     const body = await request.json();
     const product = await updateProduct(parseInt(id), body);
     if (!product) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    revalidateTag("products", "default");
     revalidatePath(`/products/${id}`);
     return NextResponse.json(product);
   } catch {
@@ -29,6 +28,5 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { id } = await params;
   const ok = await deleteProduct(parseInt(id));
   if (!ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  revalidateTag("products", "default");
   return NextResponse.json({ success: true });
 }
