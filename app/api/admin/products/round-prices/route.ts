@@ -16,17 +16,20 @@ export function roundUpTo500Or900(price: number): number {
 // One-off bulk price fixup, triggered the same way as
 // apply-gem-prices (no admin UI button — run from the browser console
 // while logged into /admin). Scoped to only the "Thai Jewels Manufacturing"
-// 53-piece import batch, identified by the "Gold Weight" specification key
-// that ONLY that import's parser ever writes (see CLAUDE.md's bulk-import
-// section) — this must never touch prices on products created any other
-// way.
+// 53-piece import batch, identified by the "Product Code" specification key
+// that ONLY that import's parser ever writes, and writes UNCONDITIONALLY
+// for every row (see CLAUDE.md's bulk-import section) — this must never
+// touch prices on products created any other way. Originally matched on
+// "Gold Weight" instead, which that same parser only writes when the
+// source sheet's gold-weight cell was a number — 4 of the 53 rows had a
+// blank/non-numeric cell there, so that filter silently missed them.
 export async function POST(request: Request) {
   if (!isAdminRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const products = await getAllProducts();
-  const batch = products.filter((p) => "Gold Weight" in p.specifications);
+  const batch = products.filter((p) => "Product Code" in p.specifications);
 
   let updated = 0;
   for (const product of batch) {
