@@ -14,6 +14,14 @@ and sent to the admin.
 - Images: Cloudflare R2 via `@aws-sdk/client-s3` (`lib/r2.ts`)
 - Deployed on Vercel, auto-deploy from `main` (no feature-branch workflow —
   commits go straight to `main`, push only when the user asks)
+- `next.config.ts` sets `experimental.staleTimes.dynamic = 30` — without it,
+  Next's client Router Cache treats every dynamic page (nearly every page on
+  this site reads `searchParams`/cookies somewhere, so this isn't a narrow
+  case) as 0-seconds-stale, meaning clicking Back always discards the
+  cached render and re-fetches from the server: looks/feels like a hard
+  refresh, scroll position resets to the top, even though the URL (and any
+  filters baked into it, e.g. the catalog's `?category=`) was never actually
+  lost. 30s lets Back/Forward restore the cached render instantly instead.
 
 ## ⚠️ Local dev and production share the SAME database
 
