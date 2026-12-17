@@ -42,11 +42,10 @@ function sortFiltered(products: Product[]): Product[] {
   });
 }
 
-// Default "All Pieces" view: popular items pinned on top, then a slice of
-// the most recently added products (so a fresh batch doesn't just vanish
-// into the shuffle, buried under products with more views by virtue of
-// having existed longer), then the rest shuffled (stable per day), sold-out
-// always last.
+// Default "All Pieces" view: newest arrivals pinned first (so a fresh batch
+// is immediately visible, not buried under products that only out-rank it
+// on views by virtue of having existed longer), then top-viewed popular
+// items, then the rest shuffled (stable per day), sold-out always last.
 function sortDefault(products: Product[]): { ordered: Product[]; popularIds: Set<number> } {
   const soldOut = products.filter((p) => p.soldOut);
   const available = products.filter((p) => !p.soldOut);
@@ -67,7 +66,7 @@ function sortDefault(products: Product[]): { ordered: Product[]; popularIds: Set
   const today = new Date().toISOString().slice(0, 10);
   const shuffledRest = seededShuffle(rest, today);
 
-  return { ordered: [...popular, ...newArrivals, ...shuffledRest, ...soldOut], popularIds };
+  return { ordered: [...newArrivals, ...popular, ...shuffledRest, ...soldOut], popularIds };
 }
 
 export default async function CatalogPage({ searchParams }: PageProps) {
