@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { DIAMOND_SHAPE_LABELS } from "@/lib/ringShapes";
 import type { CustomRingChoice, CustomRingDetail, CustomRingGroup, StoneKind } from "@/lib/customRings";
@@ -38,6 +38,38 @@ function trackCustomRingEvent(type: "ring_view" | "summary_open" | "line_click",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type, ringId }),
   }).catch(() => {});
+}
+
+export interface CustomRingSessionPayload {
+  ringId: number;
+  durationSeconds: number;
+  groupsInteracted: number;
+  groupsTotal: number;
+  selectedWish: boolean;
+  selectedStrength: boolean;
+  selectedBalance: boolean;
+  reachedSummary: boolean;
+  clickedLine: boolean;
+}
+
+// One row per visit, sent when the customer leaves (pagehide/tab-hidden/
+// unmount) rather than as they go — answers "what did they actually DO"
+// (picked a WISH/STRENGTH/BALANCE stone? how many of the ring's groups did
+// they touch at all?) and "how long did they spend", which a simple
+// view/click funnel can't. Uses sendBeacon so the request still goes out
+// even as the page is unloading (fetch can get cancelled mid-navigation).
+function trackCustomRingSession(payload: CustomRingSessionPayload) {
+  const body = JSON.stringify(payload);
+  if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+    navigator.sendBeacon("/api/custom-rings/track-session", new Blob([body], { type: "application/json" }));
+  } else {
+    fetch("/api/custom-rings/track-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  }
 }
 
 // Engraving ("text_input" groups) isn't admin-priced per choice — a
@@ -350,6 +382,19 @@ export default function CustomRingConfigurator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Session-journey tracking (see trackCustomRingSession above) — these are
+  // refs, not state, since none of them should ever trigger a re-render;
+  // they just accumulate until the customer leaves.
+  const sessionStartRef = useRef<number>(Date.now());
+  const interactedGroupsRef = useRef<Set<number>>(new Set());
+  const reachedSummaryRef = useRef(false);
+  const clickedLineRef = useRef(false);
+  const sessionSentRef = useRef(false);
+  // Holds the latest "send the session" closure — updated every render (see
+  // the effect below) so the mount-only listeners always read current
+  // selections/groups instead of their stale first-render values.
+  const sendSessionRef = useRef<() => void>(() => {});
+
   const [selections, setSelections] = useState<Record<number, number | undefined>>(() => {
     const initial: Record<number, number | undefined> = {};
     for (const g of ring.groups) {
@@ -429,6 +474,49 @@ export default function CustomRingConfigurator({
     return sel;
   }, [groups, selections]);
   const meaningSummary = useMemo(() => buildMeaningSummary(meaningSelection), [meaningSelection]);
+
+  // Keep the "send the session" closure current every render, so the
+  // mount-only listeners below (registered once) always read this render's
+  // selections/groups/meaningSelection instead of the first render's.
+  useEffect(() => {
+    sendSessionRef.current = () => {
+      if (skipTracking || sessionSentRef.current) return;
+      sessionSentRef.current = true;
+      trackCustomRingSession({
+        ringId: ring.id,
+        durationSeconds: Math.max(0, Math.round((Date.now() - sessionStartRef.current) / 1000)),
+        groupsInteracted: interactedGroupsRef.current.size,
+        groupsTotal: groups.length,
+        selectedWish: meaningSelection.wish !== undefined,
+        selectedStrength: meaningSelection.strength !== undefined,
+        selectedBalance: meaningSelection.balance !== undefined,
+        reachedSummary: reachedSummaryRef.current,
+        clickedLine: clickedLineRef.current,
+      });
+    };
+  });
+
+  // Registered once on mount — fires the current sendSessionRef closure
+  // when the customer leaves, however that happens: full page unload
+  // (pagehide), switching away/closing the tab (visibilitychange), or
+  // navigating to another page within the app (this effect's own cleanup,
+  // which runs on unmount).
+  useEffect(() => {
+    function handlePageHide() {
+      sendSessionRef.current();
+    }
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") sendSessionRef.current();
+    }
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      sendSessionRef.current();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Whether the currently-selected choice in a group is a meaning whose
   // gemstone is literally "Diamond" — that's the one case where the
@@ -619,6 +707,7 @@ export default function CustomRingConfigurator({
   );
 
   function toggleChoice(groupId: number, choiceId: number) {
+    interactedGroupsRef.current.add(groupId);
     setSelections((prev) => {
       const next = prev[groupId] === choiceId ? { ...prev, [groupId]: undefined } : { ...prev, [groupId]: choiceId };
       // Switching to a metal that can't reliably hold other color plating
@@ -644,6 +733,7 @@ export default function CustomRingConfigurator({
   }
 
   function changeStoneKind(groupId: number, kind: StoneKind) {
+    interactedGroupsRef.current.add(groupId);
     setPowerStoneKind((prev) => ({ ...prev, [groupId]: kind }));
     const group = groups.find((g) => g.id === groupId);
     const first = group?.choices.find((c) => c.stoneKind === kind);
@@ -662,6 +752,7 @@ export default function CustomRingConfigurator({
       }
     }
     setBlessingError("");
+    reachedSummaryRef.current = true;
     if (!skipTracking) trackCustomRingEvent("summary_open", ring.id);
     setSummaryOpen(true);
   }
@@ -736,7 +827,7 @@ export default function CustomRingConfigurator({
                   stoneKind={powerStoneKind[g.id]}
                   onStoneKindChange={(k) => changeStoneKind(g.id, k)}
                   textValue={textValues[g.id]}
-                  onTextChange={(v) => setTextValues((prev) => ({ ...prev, [g.id]: v }))}
+                  onTextChange={(v) => { interactedGroupsRef.current.add(g.id); setTextValues((prev) => ({ ...prev, [g.id]: v })); }}
                   onlyWhiteGold={Boolean(metalChoice?.onlyWhiteGold)}
                   wantsSizerKit={wantsSizerKit}
                   onToggleSizerKit={setWantsSizerKit}
@@ -751,7 +842,7 @@ export default function CustomRingConfigurator({
                           <button
                             key={shape}
                             type="button"
-                            onClick={() => setDiamondShapes((prev) => ({ ...prev, [g.id]: shape }))}
+                            onClick={() => { interactedGroupsRef.current.add(g.id); setDiamondShapes((prev) => ({ ...prev, [g.id]: shape })); }}
                             title={DIAMOND_SHAPE_LABELS[shape]}
                             className="flex flex-col items-center gap-1.5"
                             style={{ width: 56 }}
@@ -1114,7 +1205,7 @@ export default function CustomRingConfigurator({
                 href="https://lin.ee/U9D2iyG"
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => { if (!skipTracking) trackCustomRingEvent("line_click", ring.id); }}
+                onClick={() => { clickedLineRef.current = true; if (!skipTracking) trackCustomRingEvent("line_click", ring.id); }}
                 className="w-full text-center py-3.5 text-xs tracking-widest uppercase font-sans transition-opacity hover:opacity-80"
                 style={{ border: "1px solid var(--charcoal)", color: "white", backgroundColor: "var(--charcoal)" }}
               >

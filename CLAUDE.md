@@ -262,6 +262,34 @@ Hero banner config lives in `site_settings` key `custom-rings-banner`
   `CustomRingsLandingPage.tsx` and `app/thewishnote/[id]/page.tsx`, passed
   down as `skip`/`skipTracking`) so their own checking doesn't inflate the
   numbers they're about to read.
+- **Deeper per-visit journey, on top of that simple funnel** — table
+  `custom_ring_sessions`, one row per visit instead of one row per event.
+  The view/summary/line funnel above says *how far* a customer got; this
+  says *what they did and how long it took*: `durationSeconds` (time on
+  the page), `groupsInteracted`/`groupsTotal` (how many of the ring's
+  groups they actually touched, out of how many exist), and
+  `selectedWish`/`selectedStrength`/`selectedBalance` (did they pick a
+  real WISH/STRENGTH/BALANCE stone at all, regardless of which one).
+  `CustomRingConfigurator.tsx` accumulates these in refs as the customer
+  interacts (`interactedGroupsRef` grows on every `toggleChoice`/
+  `changeStoneKind`/engraving-text-change/diamond-shape-click;
+  `reachedSummaryRef`/`clickedLineRef` flip once in `handleOpenSummary`/the
+  LINE link's `onClick`) and sends ONE row — via `navigator.sendBeacon` so
+  it still lands mid-unload, `fetch(..., {keepalive:true})` as a fallback —
+  when the customer actually leaves: `pagehide`, the tab going
+  `visibilitychange`-hidden, or this component unmounting (client-side nav
+  elsewhere in the app). A `sessionSentRef` guard means only the first of
+  those three to fire actually sends; a `sendSessionRef` holding the
+  latest closure (refreshed every render) is what lets the once-mounted
+  listeners still read the LATEST selections/groups rather than the first
+  render's. Public write via `POST /api/custom-rings/track-session`,
+  admin-only read (aggregated per ring: session count, avg duration,
+  avg groups touched, % selecting each meaning) via
+  `GET /api/admin/custom-rings/journey-stats`, shown in
+  `CustomRingsJourneyAdmin` (`CustomRingsAdmin.tsx`) below the funnel
+  table — **a visit only appears here once the customer has left**, so a
+  customer mid-visit right now won't show up yet, unlike the funnel
+  table's counts which update the instant each step happens.
 ## 11.11 campaign (`/1111`, admin at `/admin/campaign-1111`)
 
 Config lives in `site_settings` key `campaign-1111` (no table/column, so no

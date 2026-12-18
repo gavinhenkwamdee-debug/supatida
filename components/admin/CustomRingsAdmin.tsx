@@ -7,7 +7,7 @@ import type { CustomRing, CustomRingDetail } from "@/lib/customRings";
 import type { CustomRingsBannerConfig } from "@/lib/custom-rings-banner-config";
 import type { BlessingCeremonyConfig } from "@/lib/blessing-ceremony-config";
 import type { CustomRingsPresaleConfig } from "@/lib/custom-rings-presale-config";
-import type { CustomRingsStats } from "@/lib/custom-rings-tracking";
+import type { CustomRingsStats, CustomRingJourneyStat } from "@/lib/custom-rings-tracking";
 
 const THB = (n: number) =>
   new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(n);
@@ -414,6 +414,78 @@ function CustomRingsStatsAdmin({ rings }: { rings: CustomRing[] }) {
   );
 }
 
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m}:${String(s).padStart(2, "0")} นาที` : `${s} วิ`;
+}
+
+// Deeper layer on top of CustomRingsStatsAdmin's view/summary/line funnel —
+// what did a customer actually DO during a visit (pick a WISH/STRENGTH/
+// BALANCE stone? touch how many of the ring's other groups?) and how long
+// they spent, per lib/custom-rings-tracking.ts's custom_ring_sessions
+// table. Each row there is one visit, sent when the customer leaves the
+// page (CustomRingConfigurator.tsx), so this can only show up once they
+// do — a customer currently mid-visit won't appear here yet.
+function CustomRingsJourneyAdmin({ rings }: { rings: CustomRing[] }) {
+  const [stats, setStats] = useState<CustomRingJourneyStat[] | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/custom-rings/journey-stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: CustomRingJourneyStat[] | null) => setStats(d))
+      .catch(() => {});
+  }, []);
+
+  return (
+    <div className="bg-white p-6 mb-6" style={{ border: "1px solid var(--border)" }}>
+      <h2 className="text-sm tracking-wide mb-1" style={{ color: "var(--charcoal)" }}>Journey ลูกค้า (เจาะลึก)</h2>
+      <p className="text-xs font-sans mb-3" style={{ color: "var(--muted)" }}>
+        นับเมื่อลูกค้าออกจากหน้าแล้วเท่านั้น (ไม่ใช่แบบเรียลไทม์) — คนที่กำลังดูอยู่ตอนนี้ยังไม่ขึ้นในตารางนี้
+      </p>
+      {!stats ? (
+        <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>กำลังโหลด…</p>
+      ) : stats.length === 0 ? (
+        <p className="text-xs font-sans" style={{ color: "var(--muted)" }}>ยังไม่มีข้อมูล — ต้องรอให้มีคนเข้าดูแล้วออกจากหน้าก่อน</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs font-sans min-w-[720px]">
+            <thead>
+              <tr style={{ borderBottom: "1px solid var(--border)" }}>
+                <th className="text-left py-1.5 pr-2" style={{ color: "var(--muted)" }}>แหวน</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>จำนวนครั้ง</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>เวลาเฉลี่ย/ครั้ง</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>ปรับแต่งเฉลี่ย</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>เลือก WISH</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>เลือก STRENGTH</th>
+                <th className="text-right py-1.5 px-2" style={{ color: "var(--muted)" }}>เลือก BALANCE</th>
+                <th className="text-right py-1.5 pl-2" style={{ color: "var(--muted)" }}>ถึงสรุปแบบ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.map((s) => {
+                const name = rings.find((r) => r.id === s.ringId)?.name ?? `#${s.ringId}`;
+                return (
+                  <tr key={s.ringId} style={{ borderBottom: "1px solid var(--border)" }}>
+                    <td className="py-1.5 pr-2" style={{ color: "var(--charcoal)" }}>{name}</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.sessions.toLocaleString()}</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{formatDuration(s.avgDurationSeconds)}</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.avgGroupsInteracted} / {s.avgGroupsTotal} กลุ่ม</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.pctSelectedWish}%</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.pctSelectedStrength}%</td>
+                    <td className="text-right py-1.5 px-2" style={{ color: "var(--charcoal)" }}>{s.pctSelectedBalance}%</td>
+                    <td className="text-right py-1.5 pl-2" style={{ color: "var(--charcoal)" }}>{s.pctReachedSummary}%</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CustomRingsAdmin() {
   const router = useRouter();
   const [rings, setRings] = useState<CustomRing[]>([]);
@@ -495,6 +567,7 @@ export default function CustomRingsAdmin() {
       </div>
 
       <CustomRingsStatsAdmin rings={rings} />
+      <CustomRingsJourneyAdmin rings={rings} />
       <CustomRingsBannerAdmin />
       <CustomRingsPresaleAdmin />
       <BlessingCeremonyAdmin />
