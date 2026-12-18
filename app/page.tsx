@@ -32,14 +32,30 @@ function filterProducts(
   });
 }
 
-// Filtered views (category/price picked): today's original deterministic order.
+// Filtered views (category/price picked): newest arrivals pinned first (same
+// reasoning as sortDefault below — a fresh batch shouldn't have to out-price
+// everything else in its category just to be seen), then the rest in the
+// original deterministic order (badged first, sold-out last, price
+// ascending within each).
 function sortFiltered(products: Product[]): Product[] {
-  return [...products].sort((a, b) => {
-    const rank = (p: Product) => p.soldOut ? 2 : p.badge ? 0 : 1;
-    const rankDiff = rank(a) - rank(b);
-    if (rankDiff !== 0) return rankDiff;
-    return a.price - b.price;
-  });
+  const soldOut = products.filter((p) => p.soldOut);
+  const available = products.filter((p) => !p.soldOut);
+
+  const newArrivals = [...available]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, NEW_ARRIVALS_COUNT);
+  const newArrivalIds = new Set(newArrivals.map((p) => p.id));
+
+  const rest = available
+    .filter((p) => !newArrivalIds.has(p.id))
+    .sort((a, b) => {
+      const rank = (p: Product) => (p.badge ? 0 : 1);
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+      return a.price - b.price;
+    });
+
+  return [...newArrivals, ...rest, ...soldOut];
 }
 
 // Default "All Pieces" view: newest arrivals pinned first (so a fresh batch
